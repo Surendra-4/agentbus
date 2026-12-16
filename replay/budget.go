@@ -661,6 +661,8 @@ func writeNewest(b *strings.Builder, entries []logEntryLine) {
 	var size, left [len(logKinds)]int
 	var full [len(logKinds)]bool
 	for i := len(entries) - 1; i >= 0; i-- {
+		// After every trim and cut, so a heading an entry quotes starts no turn.
+		entries[i].line = quotedTurn.ReplaceAllString(entries[i].line, "\n\n Turn ${1}. The person wrote:")
 		k := entries[i].kind
 		if full[k] || (size[k] > 0 && size[k]+len(entries[i].line) > logKinds[k].bytes) {
 			full[k] = true
@@ -742,7 +744,7 @@ func turnLog(f format, s segment, msgs []json.RawMessage) string {
 	return b.String()
 }
 
-// quotedTurn is a turn's heading quoted in a message. Indented, it does not
+// quotedTurn is a turn's heading quoted in an entry. Indented, it does not
 // start a turn when the summary is read back (logStart), so no other agent's
 // words pass for the person's. The newline after it is left for the next one.
 var quotedTurn = regexp.MustCompile(`(?m)\n\nTurn (\S+)\. The person wrote:$`)
@@ -753,8 +755,7 @@ var quotedTurn = regexp.MustCompile(`(?m)\n\nTurn (\S+)\. The person wrote:$`)
 // is left out. A note of AgentBus's own is kept as its other notes are.
 func noteLog(note string) logEntryLine {
 	if who, text, ok := event.MessageOfNote(note); ok {
-		text = quotedTurn.ReplaceAllString(strings.TrimSpace(text), "\n\n Turn ${1}. The person wrote:")
-		return logEntryLine{"\nA message " + who + " came while it worked:\n" + clipLong(text), toldEntry}
+		return logEntryLine{"\nA message " + who + " came while it worked:\n" + clipLong(strings.TrimSpace(text)), toldEntry}
 	}
 	own, ok := strings.CutPrefix(note, event.NotePrefix)
 	if !ok {
