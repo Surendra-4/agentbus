@@ -393,9 +393,10 @@ func runnerLogin(t *testing.T, svc *service, tok, name, harness string) string {
 
 // A plan turn on a runner whose report says its tool is not logged in there
 // ends failed before the agent starts, with a sentence that names the tool,
-// the machine and the tool's own login command. A token file a Connect kept
-// on the server before 0.6.11 is present, and plays no part: it is not read,
-// and it stays. The vendor sees nothing.
+// the machine and the tool's own login command, and before its copy is made.
+// (Before, the copy was made first and stayed on the runner's disk.) A token
+// file a Connect kept on the server before 0.6.11 is present, and plays no
+// part: it is not read, and it stays. The vendor sees nothing.
 func TestRunnerPlanTurnNotLoggedIn(t *testing.T) {
 	t.Parallel()
 	ns := startNoSecrets(t)
@@ -410,11 +411,14 @@ func TestRunnerPlanTurnNotLoggedIn(t *testing.T) {
 	waitFor(t, "the runner's report says codex is not logged in", func() bool {
 		return runnerLogin(t, ns.server, ns.tok, "far", "codex") == "no"
 	})
-	j := queueTurn(t, ns.server, ns.tok, map[string]any{"agent": "codex", "folder_ref": ns.ref, "machine": ns.connector, "prompt": "hello"})
+	j := queueTurn(t, ns.server, ns.tok, map[string]any{"agent": "codex", "folder_ref": ns.ref, "machine": ns.connector, "prompt": "hello", "isolate": true})
 	jj := waitJob(t, ns.server, ns.tok, j.ID)
 	const want = "Codex isn't logged in on far. Run `codex login` there, or give this agent a key."
 	if jj.State != queue.Failed || !strings.Contains(string(jj.Result), want) {
 		t.Fatalf("job %s %s", jj.State, jj.Result)
+	}
+	if _, err := os.Lstat(filepath.Join(copiesIn(workOf(ns.runnerHome)), string(jj.Spec.Workspace))); !os.IsNotExist(err) {
+		t.Fatalf("a copy was made for the refused turn: %v", err)
 	}
 	waitFor(t, "the refused turn's error", func() bool {
 		code, raw := getAPI(t, ns.server, ns.tok, "/api/v0/turns/"+jj.Turn)

@@ -1474,6 +1474,15 @@ func (r *Runner) work(ctx context.Context, job queue.Job, a queue.Attempt) {
 			return
 		}
 	}
+	// Nor is a copy made for a turn whose agent cannot reach its model now, as
+	// control's start said, such as a tool that is not logged in here: the
+	// engine would refuse it once the copy is there (run.Request.Signin), and
+	// control never learns of a copy no turn started in, so it stayed.
+	if r.cfg.NoSecrets && at.signin != "" {
+		at.finish(ctx, queue.Finish{Status: queue.Failed, Reason: queue.ReasonSetup,
+			Result: mustJSON(queue.Result{Refused: at.signin, Status: http.StatusBadRequest})})
+		return
+	}
 	// The copy is made under the attempt's own context: a cancel, a stale
 	// attempt or the runner stopping ends it there, as it ends a running
 	// turn in follow (#95).
