@@ -104,6 +104,23 @@ func TestOpenListenIsRetired(t *testing.T) {
 	}
 }
 
+// Every option the usage shows for open is one open takes. (After 0.6.15
+// retired -listen, the usage still showed it.)
+func TestUsageShowsOpensOptions(t *testing.T) {
+	t.Parallel()
+	line := regexp.MustCompile(`(?m)agentbus open .*$`).FindString(usage)
+	shown := regexp.MustCompile(`\[([^\]]+)\]`).FindAllStringSubmatch(line, -1)
+	if len(shown) == 0 {
+		t.Fatalf("no option of open in the usage: %q", line)
+	}
+	for _, o := range shown {
+		home, _ := fakeOpen(t)
+		if code, _, errb := runOpenTest(home, nil, strings.Fields(o[1])...); code != 0 {
+			t.Errorf("the usage shows agentbus open %s, which it refuses: %s", o[1], errb)
+		}
+	}
+}
+
 // A stop removes only the address it wrote: a later start's file stays.
 func TestRemoveAddressKeepsALaterStartsFile(t *testing.T) {
 	t.Parallel()
