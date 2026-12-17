@@ -22,6 +22,7 @@ func wallHomeEngine(t *testing.T, got *Wall, inspect func(Wall)) (e *Engine, hom
 	t.Helper()
 	home, data, copies := realTemp(t), realTemp(t), realTemp(t)
 	t.Setenv("HOME", home)
+	stateInHome(t)
 	homes = filepath.Join(copies, ".homes")
 	path := filepath.Join(t.TempDir(), settings.PolicyFile)
 	writePerm(t, path, "")
@@ -54,6 +55,20 @@ func wallHomeEngine(t *testing.T, got *Wall, inspect func(Wall)) (e *Engine, hom
 
 // lastArgv is the command wallHomeEngine's wall was last handed.
 var lastArgv []string
+
+// stateInHome keeps every harness's state in the HOME a test set, whatever
+// the shell that runs the tests sets: it clears the variables that move it,
+// such as CLAUDE_CONFIG_DIR, which a coding agent's own session may set.
+func stateInHome(t *testing.T) {
+	t.Helper()
+	for _, h := range harness.All() {
+		for _, d := range h.Info().State {
+			if d.Env != "" {
+				t.Setenv(d.Env, "")
+			}
+		}
+	}
+}
 
 func realTemp(t *testing.T) string {
 	t.Helper()
