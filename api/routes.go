@@ -728,7 +728,7 @@ var routes = slices.Concat([]route{
 		tag:     "Agents",
 		summary: "Edit an agent",
 		doc: "Replace a saved agent's fields; its id stays. The same rules as saving one, but mode may be left out: then the agent keeps its mode. " +
-			"A session already started keeps the harness and access its turns recorded; its next turns use them, not the edit.",
+			"Its sessions run on it as edited from the next turn asked for: its harness, access and model. Where a session's workspace gives more room than its new mode, the session's turns are refused (409).",
 		body:    AgentRequest{},
 		replies: []reply{ok(200, SavedAgent{}, "Saved."), badRequest, fail(404, "No such agent."), storeFailed},
 		serve:   (*API).updateSaved},
@@ -736,7 +736,7 @@ var routes = slices.Concat([]route{
 		idDoc:   "A saved agent's id. Another shape gets 404.",
 		tag:     "Agents",
 		summary: "Remove an agent",
-		doc: "Remove a saved agent. Its sessions stay and can still be continued. " +
+		doc: "Remove a saved agent. Its sessions stay in the record and take no more messages, as a session's turns run on its agent: start a new session to go on with another. A command line (agent shell) still runs in them. " +
 			"A turn that names it afterwards is refused with \"was removed; pick another\", for a default agent (claude, codex, agy) too. No body is read.",
 		replies: []reply{{status: 204, doc: "Removed.", empty: true}, badRequest, fail(404, "No such agent."), storeFailed},
 		serve:   (*API).removeSaved},

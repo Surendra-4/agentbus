@@ -142,7 +142,7 @@ func (a *API) run(w http.ResponseWriter, r *http.Request) {
 	var named agents.Agent
 	if body.Agent != "" {
 		var ok bool
-		if named, ok = a.turnAgent(w, body.Agent, body.IdempotencyKey); !ok {
+		if named, ok = a.turnAgent(w, ids.SessionID(body.Session), body.Agent, body.IdempotencyKey); !ok {
 			return
 		}
 	}
@@ -361,14 +361,14 @@ func (a *API) sessionTurnAgent(w http.ResponseWriter, r *http.Request, session i
 	case asked != "":
 		return named, true
 	}
-	return a.turnAgent(w, bound, key)
+	return a.turnAgent(w, session, bound, key)
 }
 
-// turnAgent is the saved agent a turn names, or false once it has answered
-// why the turn cannot start. A retry of a request whose agent was removed
-// since gets a stand-in: the queue matches the key against the request as
-// asked, the agent by its id, and answers with the first job.
-func (a *API) turnAgent(w http.ResponseWriter, id ids.AgentID, key string) (agents.Agent, bool) {
+// turnAgent is the saved agent a turn of session names, or false once it has
+// answered why the turn cannot start. A retry of a request whose agent was
+// removed since gets a stand-in: the queue matches the key against the
+// request as asked, the agent by its id, and answers with the first job.
+func (a *API) turnAgent(w http.ResponseWriter, session ids.SessionID, id ids.AgentID, key string) (agents.Agent, bool) {
 	var retried func() (bool, error)
 	if key != "" && sessionID.MatchString(string(id)) {
 		retried = func() (bool, error) { return a.cfg.Queue.HasKey(queue.DefaultTeam, key) }
@@ -379,7 +379,13 @@ func (a *API) turnAgent(w http.ResponseWriter, id ids.AgentID, key string) (agen
 		a.internal(w)
 		return agents.Agent{}, false
 	case why != nil:
-		writeError(w, http.StatusBadRequest, why.Error())
+		msg := why.Error()
+		// The session's own agent: no other runs in it (otherAgent), so
+		// another is picked in a new session.
+		if own, found, err := a.cfg.Store.SessionAgent(session); err == nil && found && own == id {
+			msg += ". It is this session's agent: to use another, start a new session"
+		}
+		writeError(w, http.StatusBadRequest, msg)
 		return agents.Agent{}, false
 	}
 	return ag, true

@@ -125,6 +125,32 @@ func TestSessionTurnsRunOnTheSessionsAgent(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("%d session.agent events, want 1", n)
 	}
+
+	// Once the agent is removed, no agent runs in its session: a turn there
+	// is told to start a new one, and only there. (Before, it was told to
+	// pick another, which the session then refused.) A command line still
+	// runs in it.
+	if resp, raw := do(t, e.req(t, "DELETE", "/api/v0/agents/"+string(builder.ID), nil)); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("remove the agent: %d %s", resp.StatusCode, raw)
+	}
+	others := e.newSession(t, t.TempDir(), true)
+	if code, raw := post(fmt.Sprintf(`{"session":%q,"agent":%q,"prompt":"one"}`, others, other.ID)); code != http.StatusAccepted {
+		t.Fatalf("a new session on another agent: %d %s", code, raw)
+	}
+	for _, c := range []struct {
+		name, body string
+		code       int
+		start      bool
+	}{
+		{"no agent", fmt.Sprintf(`{"session":%q,"prompt":"five"}`, sess), http.StatusBadRequest, true},
+		{"the removed agent", fmt.Sprintf(`{"session":%q,"agent":%q,"prompt":"five"}`, sess, builder.ID), http.StatusBadRequest, true},
+		{"the removed agent in another agent's session", fmt.Sprintf(`{"session":%q,"agent":%q,"prompt":"five"}`, others, builder.ID), http.StatusBadRequest, false},
+		{"a command line", fmt.Sprintf(`{"session":%q,"agent":"shell","prompt":"ls"}`, sess), http.StatusAccepted, false},
+	} {
+		if code, raw := post(c.body); code != c.code || strings.Contains(raw, "start a new session") != c.start {
+			t.Errorf("%s: %d %s, want %d, told to start a new session: %v", c.name, code, raw, c.code, c.start)
+		}
+	}
 }
 
 func eventsOf(t *testing.T, e *env) []event.Event {
