@@ -329,6 +329,22 @@ func (s *Server) record(w http.ResponseWriter, r *http.Request, rn queue.Runner)
 		// The API key the turn's request was started with (carried down the
 		// tree, queue/keyof.go), or none: never what the runner sent.
 		e.KeyID, e.KeyName = j.Links.KeyID, j.Links.KeyName
+		// So is the key of a person's message the turn was given as a note
+		// (queue/notes.go): it is the message's own job's.
+		for i := range e.Added {
+			a := &e.Added[i]
+			if a.From == nil {
+				continue
+			}
+			a.From.KeyID, a.From.KeyName = "", ""
+			switch m, err := s.cfg.Queue.JobByMessage(j.Team, a.Message); {
+			case err == nil && m.Session == j.Session && jobOrigin(m) == nil:
+				a.From.KeyID, a.From.KeyName = m.Links.KeyID, m.Links.KeyName
+			case err != nil && !errors.Is(err, queue.ErrNotFound):
+				s.internal(w)
+				return
+			}
+		}
 		// The turn's policy, from its job (PolicyOf), never the runner's.
 		e.Policy = PolicyOf(j).Mode
 		// A call is priced by control at API prices, a call on the tool's

@@ -999,8 +999,8 @@ type By struct {
 	Agent ids.AgentID `json:"agent,omitempty" doc:"agent: the saved agent the turn whose token asked ran as, read from that token. Absent for a turn named by harness alone, and on events stored before 0.6.14."`
 	// KeyID and KeyName: the API key the person asked with, from control's
 	// table of them. Never its value.
-	KeyID   string `json:"key_id,omitempty" doc:"person: the id of the API key the person asked with. Absent before 0.6.15."`
-	KeyName string `json:"key_name,omitempty" doc:"person: the name of the API key the person asked with, as control keeps it. Absent before 0.6.15."`
+	KeyID   string `json:"key_id,omitempty" doc:"person: the id of the API key the person asked with. Absent before 0.6.15, and on a note's from before 0.7.1."`
+	KeyName string `json:"key_name,omitempty" doc:"person: the name of the API key the person asked with, as control keeps it. Absent before 0.6.15, and on a note's from before 0.7.1."`
 }
 
 // The kinds of a By.
@@ -1049,7 +1049,7 @@ type Added struct {
 	// Message and From, for a note that carries a message sent to the
 	// session while its turn ran (a steer, queue/notes.go).
 	Message ids.MessageID `json:"message,omitempty" doc:"For a note that carries a message sent to the session while this turn ran: the message's id (m_ and 16 hex digits). That message's own turn never runs: it ends with reason delivered, and its delivered_to names this turn. Absent for AgentBus's own notes."`
-	From    *By           `json:"from,omitempty" doc:"For a note that carries a message: who sent it. kind person (an API key), agent (an agent's turn, with its session, turn and saved agent), or agentbus (the result of work this session asked for, which AgentBus delivered). The text the agent got names the sender the same way."`
+	From    *By           `json:"from,omitempty" doc:"For a note that carries a message: who sent it. kind person (an API key), agent (an agent's turn, with its session, turn and saved agent), or agentbus (the result of work this session asked for, which AgentBus delivered). The text the agent got names the sender the same way, but no key."`
 }
 
 // The kinds of an Added.

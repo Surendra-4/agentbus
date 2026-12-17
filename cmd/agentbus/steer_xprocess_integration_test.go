@@ -108,8 +108,14 @@ func TestXProcSteer(t *testing.T) {
 				t.Fatalf("the session, want mode %s: %d %s", mode, code, raw)
 			}
 
-			// The person sends a message while the turn works.
-			code, raw := x.post("/api/v0/turns", map[string]any{"session": st.Session, "prompt": steerX})
+			// The person sends a message while the turn works, with another
+			// API key than the turn's.
+			code, raw := x.post("/api/v0/keys", map[string]any{"name": "deploy script"})
+			var script struct{ ID, Key string }
+			if code != http.StatusCreated || json.Unmarshal(raw, &script) != nil {
+				t.Fatalf("a second key: %d", code)
+			}
+			code, raw = doAs(t, x, script.Key, "POST", "/api/v0/turns", map[string]any{"session": st.Session, "prompt": steerX})
 			var msg struct {
 				Turn    string `json:"turn"`
 				State   string `json:"state"`
@@ -206,7 +212,8 @@ func TestXProcSteer(t *testing.T) {
 			})
 			a := evs[0].Added
 			if len(evs) != 1 || evs[0].Turn != st.Turn || len(a) != 1 || string(a[0].Message) != msg.Message ||
-				a[0].From == nil || a[0].From.Kind != event.ByPerson || !strings.HasPrefix(a[0].Text, wantStart) {
+				a[0].From == nil || *a[0].From != (event.By{Kind: event.ByPerson, KeyID: script.ID, KeyName: "deploy script"}) ||
+				evs[0].KeyName != firstKeyName || !strings.HasPrefix(a[0].Text, wantStart) {
 				t.Fatalf("note events %+v", evs)
 			}
 		})

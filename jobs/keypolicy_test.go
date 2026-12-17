@@ -104,13 +104,23 @@ func TestKeyCarriedDownTheTreeEachWithItsPolicy(t *testing.T) {
 // job to every event the runner sends (jobs/record.go), and the store gives
 // them from the turn's start to an event control's relay stored, which
 // names none. A runner's own values are overwritten, on a turn asked with a
-// key and on one asked with none.
+// key and on one asked with none. A message the turn was given as a note
+// names the key it was sent with, from its own job. (Before, it named none.)
 func TestRunnerCannotNameAKeyOrPolicy(t *testing.T) {
 	e := newOutcomeEnv(t)
 	k, _, err := e.q.CreateKey(queue.DefaultTeam, "deploy", false, "direct", "", "h-deploy", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
+	other, _, err := e.q.CreateKey(queue.DefaultTeam, "laptop", false, "direct", "", "h-laptop", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	laptop := queue.Links{KeyID: other.ID, KeyName: other.Name}
+	if _, _, err := e.q.Create(queue.DefaultTeam, queue.KindTurn, "", queue.Spec{Harness: "claude", Prompt: "elsewhere"}, laptop); err != nil {
+		t.Fatal(err)
+	}
+	elsewhere, _ := e.take(t, queue.KindTurn) // a turn of another session
 	for _, c := range []struct {
 		name  string
 		links queue.Links
@@ -123,10 +133,24 @@ func TestRunnerCannotNameAKeyOrPolicy(t *testing.T) {
 			t.Fatal(err)
 		}
 		j, base := e.take(t, queue.KindTurn)
+		// sent is the id of a message sent to the turn's session.
+		sent := func(l queue.Links) ids.MessageID {
+			t.Helper()
+			m, _, err := e.q.Create(queue.DefaultTeam, queue.KindTurn, "", queue.Spec{Session: ids.SessionID(j.Session), Harness: "claude", Prompt: "and y"}, l)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return m.Links.Message
+		}
+		byAgent := queue.Links{Chain: &queue.Chain{Root: elsewhere.Session, Depth: 1, By: elsewhere.Turn, BySession: elsewhere.Session}}
+		forged := func(message ids.MessageID) event.Added {
+			return event.Added{Kind: event.AddedNote, Note: 1, Message: message, From: &event.By{Kind: event.ByPerson, KeyID: "key_00000000000000ff", KeyName: "forged"}}
+		}
 		var batch []json.RawMessage
 		for _, ev := range []event.Event{
 			{ID: "e-start-" + j.Turn, Kind: event.TurnStarted, Session: j.Session, Turn: j.Turn},
 			{ID: "e-call-" + j.Turn, Kind: event.ToolRequested, Session: j.Session, Turn: j.Turn},
+			{ID: "e-note-" + j.Turn, Kind: event.ContextAdded, Session: j.Session, Turn: j.Turn, Added: []event.Added{forged(sent(laptop)), forged(sent(byAgent)), forged(elsewhere.Links.Message), forged("m_none")}},
 		} {
 			ev.KeyID, ev.KeyName, ev.Policy = "key_00000000000000ff", "forged", "sandbox"
 			b, _ := json.Marshal(ev)
@@ -143,7 +167,7 @@ func TestRunnerCannotNameAKeyOrPolicy(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(recs) < 3 {
+		if len(recs) < 4 {
 			t.Fatalf("%s: %d events stored", c.name, len(recs))
 		}
 		for _, r := range recs {
@@ -153,6 +177,17 @@ func TestRunnerCannotNameAKeyOrPolicy(t *testing.T) {
 			}
 			if ev.KeyID != c.key || ev.Policy != "direct" {
 				t.Errorf("%s: %s names key %q policy %q, want %q direct", c.name, ev.Kind, ev.KeyID, ev.Policy, c.key)
+			}
+			// The person's message alone names a key: not an agent's, nor
+			// one of another session, nor one there is none of.
+			for i, a := range ev.Added {
+				want := event.By{Kind: event.ByPerson}
+				if i == 0 {
+					want.KeyID, want.KeyName = other.ID, other.Name
+				}
+				if *a.From != want {
+					t.Errorf("%s: message %d is from %+v, want %+v", c.name, i, *a.From, want)
+				}
 			}
 		}
 	}
