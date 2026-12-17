@@ -209,6 +209,31 @@ func TestXProcSteer(t *testing.T) {
 				a[0].From == nil || a[0].From.Kind != event.ByPerson || !strings.HasPrefix(a[0].Text, wantStart) {
 				t.Fatalf("note events %+v", evs)
 			}
+
+			// A saved agent moves to another harness: its session's next turn
+			// gets the earlier turns as text, read from control's record, and
+			// the message is in turn 1's (run/transcript.go).
+			if c.agent == nil {
+				return
+			}
+			if code, raw := x.do("PUT", "/api/v0/agents/"+agent, map[string]any{"name": "Agent", "harness": "codex", "access": "subscription"}); code != 200 {
+				t.Fatalf("move the agent to codex: %d %s", code, raw)
+			}
+			code, next := x.startTurnX(map[string]any{"session": st.Session, "prompt": "two"})
+			if code/100 != 2 {
+				t.Fatalf("the turn on codex: %d %+v", code, next)
+			}
+			waitFor(t, "the turn on codex to start", func() bool {
+				for _, e := range x.sessionEvents(st.Session) {
+					if e.Turn == next.Turn && e.Kind == event.TurnStarted {
+						if !strings.Contains(e.Context, "A message from the person came while it worked:\n> "+steerX+"\n") {
+							t.Fatalf("the turn on codex does not get the message turn 1 was given: %q", e.Context)
+						}
+						return true
+					}
+				}
+				return false
+			})
 		})
 	}
 }

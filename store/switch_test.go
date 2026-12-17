@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -59,8 +60,8 @@ func TestSessionAcrossAgents(t *testing.T) {
 	if err != nil || len(tr) != 2 {
 		t.Fatalf("transcript %+v %v", tr, err)
 	}
-	if tr[0] != (TranscriptTurn{Turn: "t1", Agent: "claude", AgentID: "a_haiku", Model: "claude-haiku", Prompt: "remember PELICAN", Reply: "OK"}) ||
-		tr[1] != (TranscriptTurn{Turn: "t2", Agent: "codex", AgentID: "codex", Model: "gpt", Prompt: "which word?", Reply: "PELICAN"}) {
+	if !reflect.DeepEqual(tr, []TranscriptTurn{{Turn: "t1", Agent: "claude", AgentID: "a_haiku", Model: "claude-haiku", Prompt: "remember PELICAN", Reply: "OK"},
+		{Turn: "t2", Agent: "codex", AgentID: "codex", Model: "gpt", Prompt: "which word?", Reply: "PELICAN"}}) {
 		t.Errorf("transcript %+v", tr)
 	}
 

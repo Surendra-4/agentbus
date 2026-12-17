@@ -349,6 +349,8 @@ type TranscriptTurn struct {
 	// Ran is the turn's run when it ran no model (Ran.NoModel), as TurnRan
 	// reads it.
 	Ran Ran
+	// Notes are the notes its model calls carried, as TurnNotes reads them.
+	Notes []GivenNote
 }
 
 // TranscriptTextMax bounds each prompt and reply Transcript reads, in bytes.
@@ -414,6 +416,9 @@ func (s *Store) Transcript(session string) ([]TranscriptTurn, error) {
 	}
 	for i := range out {
 		if out[i].Ran, err = s.TurnRan(session, out[i].Turn); err != nil {
+			return nil, err
+		}
+		if out[i].Notes, err = s.TurnNotes(session, out[i].Turn); err != nil {
 			return nil, err
 		}
 	}

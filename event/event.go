@@ -761,7 +761,7 @@ type Event struct {
 	// plain text when its continuity is transcript (before 0.5, then the
 	// person's shell commands since the previous turn). The agent's prompt
 	// was Context followed by Text; Text stays the person's own words.
-	Context string `json:"context,omitempty" doc:"On a turn.started whose continuity is transcript: the session's earlier turns as plain text, each person's message and the agent's final reply, oldest first. Before 0.5 it could also hold the shell commands the person ran since the previous turn (command.ran), after any transcript. The agent got context followed by text as its prompt; text is the person's own words."`
+	Context string `json:"context,omitempty" doc:"On a turn.started whose continuity is transcript: the session's earlier turns as plain text, each person's message, the messages a turn was given while it worked, and the agent's final reply, oldest first. Before 0.5 it could also hold the shell commands the person ran since the previous turn (command.ran), after any transcript. The agent got context followed by text as its prompt; text is the person's own words."`
 	// RecoveredFrom and RecoveredReason, only on a next turn's turn.started:
 	// the turn before it did not finish (it was interrupted, its last model
 	// call failed, or it never reached the model), and this turn continues

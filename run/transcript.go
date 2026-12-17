@@ -1,10 +1,12 @@
 package run
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/staysup/agentbus/event"
 	"github.com/staysup/agentbus/harness"
 	"github.com/staysup/agentbus/store"
 )
@@ -13,9 +15,10 @@ import (
 // session's latest turn. That turn's history is in the other vendor's format,
 // with tool calls, thinking and encrypted reasoning this harness cannot read,
 // so the turn starts fresh and its prompt begins with the earlier turns as
-// plain text: each person's message and the agent's final reply, oldest
-// first, naming the agent. What the earlier agents did in files is in the
-// folder, which a switched agent shares.
+// plain text: each person's message, the messages a turn was given while it
+// worked, and the agent's final reply, oldest first, naming the agent. What
+// the earlier agents did in files is in the folder, which a switched agent
+// shares.
 //
 // It is not a translation: tool calls and their results are left out. Its
 // budget keeps the prompt within MaxPrompt and the transcript within
@@ -24,10 +27,12 @@ import (
 // TranscriptMax bounds a transcript, in bytes.
 const TranscriptMax = 48 << 10
 
-// Each turn's prompt and reply are cut to these, in bytes.
+// Each turn's prompt and reply are cut to these, in bytes, and the messages
+// it was given while it worked are bounded by the last, all together.
 const (
 	transcriptPromptMax = 4 << 10
 	transcriptReplyMax  = 8 << 10
+	transcriptGivenMax  = 8 << 10
 )
 
 const (
@@ -79,7 +84,12 @@ func (e *Engine) transcript(session string, promptLen int, head string) (string,
 			// A turn that ran no model: what it ran, as every history shows it.
 			part = "--- Turn " + strconv.Itoa(i+1) + ", a command line ran ---\n" + store.RanText(t.Turn, t.Ran) + "\n"
 		} else {
-			part = transcriptTurn(i+1, e.agentLabel(t.AgentID, t.Agent, t.Model), t.Prompt, t.PromptCut, t.Reply, t.ReplyCut)
+			agent := e.agentLabel(t.AgentID, t.Agent, t.Model)
+			part = transcriptTurn(i+1, agent, t, "")
+			// The messages it was given never push the turn itself out.
+			if told := transcriptTurn(i+1, agent, t, givenText(t.Notes, budget-used-len(part))); used+len(told) <= budget {
+				part = told
+			}
 		}
 		if used+len(part) > budget {
 			break
@@ -122,15 +132,44 @@ func hasWords(t store.TranscriptTurn) bool {
 	return strings.TrimSpace(t.Prompt) != "" || strings.TrimSpace(t.Reply) != ""
 }
 
-// transcriptTurn is one turn of a transcript.
-func transcriptTurn(n int, agent, prompt string, promptCut bool, reply string, replyCut bool) string {
+// givenText is the messages a turn was given while it worked, from the notes
+// its calls carried: such a message ran as no turn of its own (queue/notes.go),
+// so the note is all that holds it. Each names who sent it, in the note's own
+// words, and is quoted, so another agent's message reads as no heading and as
+// no words of the person's. The newest that fit room and transcriptGivenMax
+// are kept, and a line says how many are not. A note of AgentBus's own is no
+// message.
+func givenText(notes []store.GivenNote, room int) string {
+	room = min(room, transcriptGivenMax) - 96 // the line on messages left out
+	out, left := "", 0
+	for _, n := range slices.Backward(notes) {
+		who, text, ok := event.MessageOfNote(n.Text)
+		if !ok {
+			continue
+		}
+		part := "\n\nA message " + who + " came while it worked:\n> " + strings.ReplaceAll(strings.TrimSpace(text), "\n", "\n> ")
+		if left > 0 || len(part)+len(out) > room {
+			left++
+			continue
+		}
+		out = part + out
+	}
+	if left > 0 {
+		out = "\n\n[" + strconv.Itoa(left) + " earlier messages that came while it worked are left out: they do not fit.]" + out
+	}
+	return out
+}
+
+// transcriptTurn is one turn of a transcript, with given (givenText).
+func transcriptTurn(n int, agent string, t store.TranscriptTurn, given string) string {
 	var b strings.Builder
 	num := strconv.Itoa(n)
 	b.WriteString("--- Turn " + num + ", the person to " + agent + " ---\n")
-	b.WriteString(cutTo(strings.TrimSpace(prompt), transcriptPromptMax, promptCut))
+	b.WriteString(cutTo(strings.TrimSpace(t.Prompt), transcriptPromptMax, t.PromptCut))
+	b.WriteString(given)
 	b.WriteString("\n\n--- Turn " + num + ", " + agent + " replied ---\n")
-	if r := strings.TrimSpace(reply); r != "" {
-		b.WriteString(cutTo(r, transcriptReplyMax, replyCut))
+	if r := strings.TrimSpace(t.Reply); r != "" {
+		b.WriteString(cutTo(r, transcriptReplyMax, t.ReplyCut))
 	} else {
 		b.WriteString("(no reply: the turn ended without one)")
 	}
